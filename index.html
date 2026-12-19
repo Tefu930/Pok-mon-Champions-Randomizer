@@ -1,0 +1,504 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pokémon Champions Randomizer</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:#101827;color:#f3f6fc;font-family:Arial,sans-serif}
+h1{text-align:center;font-size:22px}
+.subtitle{text-align:center;color:#9eacc0;font-size:12px}
+.panel{background:#1b293b;border:1px solid #34445b;border-radius:14px;padding:14px;margin:14px 0}
+h2{font-size:16px;margin:0 0 12px}
+.types{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+.type{border:2px solid transparent;border-radius:8px;padding:9px 2px;color:#111;font-weight:bold;font-size:11px;opacity:.65}
+.type.selected{border-color:white;opacity:1;box-shadow:0 0 7px white}
+.mainbtn{background:#3984ef;color:white;border:0;border-radius:9px;padding:12px 20px;font-weight:bold;font-size:15px}
+.subbtn{background:#34445b;color:white;border:0;border-radius:8px;padding:9px 13px}
+button{cursor:pointer}
+#count,.note{font-size:12px;color:#aab7c9;margin-top:10px;line-height:1.6}
+.results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;overflow:visible;padding-bottom:4px}
+.card{min-width:0;width:100%;text-align:center;background:#26364b;border-radius:14px;padding:12px 6px;border:2px solid #40536c}
+.card.shiny{border-color:#ffd85a;box-shadow:0 0 14px #e9bd46}
+.name{font-size:15px;font-weight:bold;margin:5px 0}
+.card img{width:100%;max-width:155px;aspect-ratio:1;object-fit:contain}
+.pokemonTypes{display:flex;justify-content:center;gap:5px;flex-wrap:wrap}
+.tag{color:#111;font-size:11px;font-weight:bold;border-radius:5px;padding:5px 7px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;text-align:center}
+.stat{background:#26364b;border-radius:9px;padding:10px 3px}
+.stat strong{display:block;font-size:20px;color:#8dbbff}
+.stat span{font-size:10px;color:#b7c3d3}
+.historyItem{padding:9px 0;border-bottom:1px solid #40536c;font-size:12px;line-height:1.7}
+#status{font-size:12px;color:#a9caff;line-height:1.6}
+</style>
+</head>
+<body>
+
+<h1>Pokémon Champions Randomizer</h1>
+<div class="subtitle">CHAMPIONS ROSTER VERSION</div>
+
+<div class="panel">
+<h2>データ読み込み</h2>
+<div id="status">ポケモンデータを読み込んでいます...</div>
+<button class="subbtn" onclick="loadRoster()">データを再読み込み</button>
+</div>
+
+<div class="panel">
+<h2>タイプ選択</h2>
+<div class="types" id="typeButtons"></div>
+<div id="count">候補数：読み込み中</div>
+<p class="note">何も選択しない場合は全タイプが対象。複合タイプは持っているタイプをすべて選択した場合のみ候補になります。</p>
+</div>
+
+<div class="panel">
+<h2>抽選</h2>
+<button class="mainbtn" onclick="drawPokemon()">6匹抽選する！</button>
+<button class="subbtn" onclick="clearTypes()">タイプ解除</button>
+<p class="note">6匹重複なし・色違い確率は1匹ごとに1/4096</p>
+</div>
+
+<div class="panel">
+<h2>抽選結果</h2>
+<div id="results" class="results">
+<p class="note">データ読み込み後に抽選できます。</p>
+</div>
+</div>
+
+<div class="panel">
+<h2>統計</h2>
+<div class="stats">
+<div class="stat"><strong id="draws">0</strong><span>抽選回数</span></div>
+<div class="stat"><strong id="total">0</strong><span>抽選した匹数</span></div>
+<div class="stat"><strong id="shinies">0</strong><span>色違い数</span></div>
+</div>
+</div>
+
+<div class="panel">
+<h2>抽選履歴</h2>
+<div id="history"></div>
+<button type="button" class="subbtn" onclick="clearHistory()">履歴を消去</button>
+</div>
+
+<script>
+const TYPES=[
+["ノーマル","#A8A878"],["ほのお","#F08030"],
+["みず","#6890F0"],["でんき","#F8D030"],
+["くさ","#78C850"],["こおり","#98D8D8"],
+["かくとう","#C03028"],["どく","#A040A0"],
+["じめん","#E0C068"],["ひこう","#A890F0"],
+["エスパー","#F85888"],["むし","#A8B820"],
+["いわ","#B8A038"],["ゴースト","#705898"],
+["ドラゴン","#7038F8"],["あく","#705848"],
+["はがね","#B8B8D0"],["フェアリー","#EE99AC"]
+];
+
+const TYPE_ID={
+1:"ノーマル",2:"かくとう",3:"ひこう",4:"どく",
+5:"じめん",6:"いわ",7:"むし",8:"ゴースト",
+9:"はがね",10:"ほのお",11:"みず",12:"くさ",
+13:"でんき",14:"エスパー",15:"こおり",
+16:"ドラゴン",17:"あく",18:"フェアリー"
+};
+
+const ALLOWED_IDS=[
+3,6,9,15,18,24,25,26,36,38,40,45,53,59,65,68,
+71,80,83,94,115,121,122,127,128,130,132,134,135,136,
+142,143,149,154,157,160,168,181,184,186,196,197,199,
+205,208,211,212,214,227,229,248,254,257,260,279,282,
+302,303,306,308,310,317,319,323,324,326,330,334,335,
+336,350,351,352,354,358,359,362,373,376,377,378,379,
+380,381,389,392,395,398,405,407,409,411,428,442,445,
+448,450,454,460,461,464,470,471,472,473,474,475,478,
+479,485,486,497,500,503,505,510,512,514,516,518,530,
+531,534,545,547,553,560,563,569,571,579,584,587,604,
+609,614,615,618,623,635,637,638,639,640,652,655,658,
+660,663,666,668,670,671,673,675,676,678,681,683,685,
+687,689,691,693,695,697,699,700,701,702,706,707,709,
+711,713,715,724,727,730,733,740,745,748,750,752,758,
+763,765,766,768,778,780,784,812,815,818,823,828,841,
+842,844,849,853,855,858,861,863,865,866,867,869,870,
+871,876,877,887,894,895,899,900,902,903,904,908,911,
+914,923,925,930,931,934,936,937,939,943,945,952,956,
+959,964,968,970,972,973,977,978,979,981,983,998,1000,
+1013,1018,1019
+];
+
+const EXCLUDED_IDS=[
+377,378,379,380,381,485,486,638,639,640,894,895
+];
+
+const EXTRA_FORMS={
+"raichu-alola":"ライチュウ（アローラ）",
+"ninetales-alola":"キュウコン（アローラ）",
+"persian-alola":"ペルシアン（アローラ）",
+"arcanine-hisui":"ウインディ（ヒスイ）",
+"slowbro-galar":"ヤドラン（ガラル）",
+"typhlosion-hisui":"バクフーン（ヒスイ）",
+"slowking-galar":"ヤドキング（ガラル）",
+"samurott-hisui":"ダイケンキ（ヒスイ）",
+"zoroark-hisui":"ゾロアーク（ヒスイ）",
+"stunfisk-galar":"マッギョ（ガラル）",
+"floette-eternal":"フラエッテ（えいえんのはな）",
+"goodra-hisui":"ヌメルゴン（ヒスイ）",
+"avalugg-hisui":"クレベース（ヒスイ）",
+"decidueye-hisui":"ジュナイパー（ヒスイ）",
+"tatsugiri-droopy":"シャリタツ（そったすがた）",
+"tatsugiri-stretchy":"シャリタツ（のびたすがた）",
+"tauros-paldea-combat-breed":"ケンタロス（パルデア・コンバット）",
+"tauros-paldea-blaze-breed":"ケンタロス（パルデア・ブレイズ）",
+"tauros-paldea-aqua-breed":"ケンタロス（パルデア・ウォーター）",
+"rotom-heat":"ヒートロトム",
+"rotom-wash":"ウォッシュロトム",
+"rotom-frost":"フロストロトム",
+"rotom-fan":"スピンロトム",
+"rotom-mow":"カットロトム"
+};
+
+// 性別違いの6候補
+const GENDER_FORMS=[
+{identifier:"meowstic-male",id:678,name:"ニャオニクス（オス）",group:"meowstic"},
+{identifier:"meowstic-female",id:10051,name:"ニャオニクス（メス）",group:"meowstic"},
+{identifier:"indeedee-male",id:876,name:"イエッサン（オス）",group:"indeedee"},
+{identifier:"indeedee-female",id:10186,name:"イエッサン（メス）",group:"indeedee"},
+{identifier:"basculegion-male",id:902,name:"イダイトウ（オス）",group:"basculegion"},
+{identifier:"basculegion-female",id:10247,name:"イダイトウ（メス）",group:"basculegion"}
+];
+
+const GENDER_SPECIES=new Set([678,876,902]);
+
+let roster=[];
+let selected=[];
+let loading=false;
+
+function loadData(key,fallback){
+ try{
+  const value=localStorage.getItem(key);
+  return value?JSON.parse(value):fallback;
+ }catch(e){return fallback;}
+}
+
+let stats=loadData("pcr_real_stats",{draws:0,total:0,shinies:0});
+let history=loadData("pcr_real_history",[]);
+
+function save(){
+ try{
+  localStorage.setItem("pcr_real_stats",JSON.stringify(stats));
+  localStorage.setItem("pcr_real_history",JSON.stringify(history));
+ }catch(e){}
+}
+
+function parseCSV(text){
+ const lines=text.trim().split(/\r?\n/);
+ const headers=lines.shift().split(",");
+ return lines.map(line=>{
+  const values=[];
+  let current="",inside=false;
+  for(let i=0;i<line.length;i++){
+   const c=line[i];
+   if(c==='"'){
+    if(inside&&line[i+1]==='"'){current+='"';i++;}
+    else inside=!inside;
+   }else if(c===","&&!inside){
+    values.push(current);current="";
+   }else current+=c;
+  }
+  values.push(current);
+  const obj={};
+  headers.forEach((h,i)=>obj[h]=values[i]??"");
+  return obj;
+ });
+}
+
+async function getCSV(file){
+ const url="https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/"+file;
+ const response=await fetch(url);
+ if(!response.ok)throw new Error(file+" の読み込みに失敗");
+ return parseCSV(await response.text());
+}
+
+async function loadRoster(){
+ if(loading)return;
+ loading=true;
+ roster=[];
+ document.getElementById("status").textContent="図鑑データを読み込んでいます...";
+ document.getElementById("count").textContent="候補数：読み込み中";
+
+ try{
+  const [pokemonRows,typeRows,nameRows]=await Promise.all([
+   getCSV("pokemon.csv"),
+   getCSV("pokemon_types.csv"),
+   getCSV("pokemon_species_names.csv")
+  ]);
+
+  const allowed=new Set(ALLOWED_IDS.filter(id=>!EXCLUDED_IDS.includes(id)));
+  const japaneseNames={};
+
+  nameRows.forEach(row=>{
+   if(row.local_language_id==="1"){
+    japaneseNames[row.pokemon_species_id]=row.name;
+   }
+  });
+
+  const typeMap={};
+  typeRows.forEach(row=>{
+   const id=Number(row.pokemon_id);
+   if(!typeMap[id])typeMap[id]=[];
+   const name=TYPE_ID[Number(row.type_id)];
+   if(name)typeMap[id].push(name);
+  });
+
+  // 通常形態と登録済みの追加フォルム
+  const combined=pokemonRows.filter(row=>
+   allowed.has(Number(row.species_id)) &&
+   (
+    row.is_default==="1" ||
+    !!EXTRA_FORMS[row.identifier]
+   ) &&
+   !GENDER_SPECIES.has(Number(row.species_id))
+  );
+
+  combined.forEach(row=>{
+   const speciesId=Number(row.species_id);
+   const pokemonId=Number(row.id);
+   const types=typeMap[pokemonId]||[];
+   if(types.length===0)return;
+
+   const isForm=!!EXTRA_FORMS[row.identifier];
+   const name=isForm
+    ?EXTRA_FORMS[row.identifier]
+    :(japaneseNames[String(speciesId)]||row.identifier);
+
+   if(row.identifier.includes("battle-bond"))return;
+
+   roster.push({
+    id:pokemonId,
+    speciesId:speciesId,
+    name:name,
+    types:types,
+    identifier:row.identifier,
+    drawGroup:"pokemon-"+pokemonId
+   });
+  });
+
+  // 性別違いの候補を個別に追加
+  GENDER_FORMS.forEach(form=>{
+   const row=pokemonRows.find(r=>r.identifier===form.identifier);
+   if(!row)return;
+
+   const id=Number(row.id);
+   const types=typeMap[id]||[];
+   if(!types.length)return;
+
+   roster.push({
+    id:id,
+    speciesId:Number(row.species_id),
+    name:form.name,
+    types:types,
+    identifier:form.identifier,
+    drawGroup:"gender-"+form.group
+   });
+  });
+
+  roster.sort((a,b)=>
+   a.speciesId-b.speciesId ||
+   a.name.localeCompare(b.name,"ja")
+  );
+
+  document.getElementById("status").textContent=
+   "読み込み完了："+roster.length+"匹。";
+
+  makeTypeButtons();
+  updateCandidates();
+
+ }catch(error){
+  document.getElementById("status").textContent=
+   "読み込み失敗："+error.message+
+   "。通信環境を確認して再読み込みしてください。";
+ }finally{
+  loading=false;
+ }
+}
+
+function makeTypeButtons(){
+ const area=document.getElementById("typeButtons");
+ area.innerHTML="";
+ TYPES.forEach(([name,color])=>{
+  const btn=document.createElement("button");
+  btn.className="type";
+  btn.textContent=name;
+  btn.style.background=color;
+  btn.onclick=()=>{
+   selected=selected.includes(name)
+    ?selected.filter(t=>t!==name)
+    :[...selected,name];
+   makeTypeButtons();
+   updateCandidates();
+  };
+  if(selected.includes(name))btn.classList.add("selected");
+  area.appendChild(btn);
+ });
+}
+
+function clearTypes(){
+ selected=[];
+ makeTypeButtons();
+ updateCandidates();
+}
+
+function candidates(){
+ if(selected.length===0)return [...roster];
+ return roster.filter(p=>
+  p.types.every(t=>selected.includes(t))
+ );
+}
+
+function updateCandidates(){
+ document.getElementById("count").textContent=
+  "候補数："+candidates().length+"匹";
+}
+
+function drawPokemon(){
+ if(roster.length===0){
+  alert("ポケモンデータを先に読み込んでください。");
+  return;
+ }
+
+ const pool=candidates();
+
+ // Fisher-Yatesで候補をシャッフル
+ const shuffled=[...pool];
+ for(let i=shuffled.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1));
+  [shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];
+ }
+
+ // 性別違いだけ同時に出ないようにする
+ const chosen=[];
+ const usedGroups=new Set();
+
+ for(const p of shuffled){
+  if(usedGroups.has(p.drawGroup))continue;
+
+  chosen.push(p);
+  usedGroups.add(p.drawGroup);
+
+  if(chosen.length===6)break;
+ }
+
+ if(chosen.length<6){
+  alert("重複を除いた候補が6匹未満です。タイプ選択を変更してください。");
+  return;
+ }
+
+ const results=chosen.map(p=>({
+  ...p,
+  shiny:Math.random()<1/4096
+ }));
+
+ stats.draws++;
+ stats.total+=6;
+ stats.shinies+=results.filter(p=>p.shiny).length;
+
+ history.unshift({
+  date:new Date().toLocaleString("ja-JP"),
+  pokemon:results.map(p=>p.name+(p.shiny?" ★":""))
+ });
+
+ if(history.length>30)history.length=30;
+
+ save();
+ showResults(results);
+ showStats();
+ showHistory();
+}
+
+function showResults(results){
+ const area=document.getElementById("results");
+ area.innerHTML="";
+
+ results.forEach(p=>{
+  const card=document.createElement("div");
+  card.className="card"+(p.shiny?" shiny":"");
+
+  const name=document.createElement("div");
+  name.className="name";
+  name.textContent=p.name;
+
+  const img=document.createElement("img");
+  img.alt=p.name;
+  img.loading="lazy";
+  img.src=p.shiny
+   ?`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${p.id}.png`
+   :`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${p.id}.png`;
+
+  const types=document.createElement("div");
+  types.className="pokemonTypes";
+
+  img.onerror=()=>{
+   img.onerror=null;
+   img.style.display="none";
+   const fallback=document.createElement("div");
+   fallback.textContent="画像なし";
+   fallback.style.padding="30px 0";
+   card.insertBefore(fallback,types);
+  };
+
+  p.types.forEach(t=>{
+   const tag=document.createElement("span");
+   tag.className="tag";
+   tag.textContent=t;
+   const type=TYPES.find(x=>x[0]===t);
+   if(type)tag.style.background=type[1];
+   types.appendChild(tag);
+  });
+
+  card.appendChild(name);
+  card.appendChild(img);
+  card.appendChild(types);
+  area.appendChild(card);
+ });
+}
+
+function showStats(){
+ document.getElementById("draws").textContent=stats.draws;
+ document.getElementById("total").textContent=stats.total;
+ document.getElementById("shinies").textContent=stats.shinies;
+}
+
+function showHistory(){
+ const area=document.getElementById("history");
+ area.innerHTML="";
+ if(history.length===0){
+  area.textContent="まだ履歴はありません。";
+  return;
+ }
+ history.forEach((h,i)=>{
+  const item=document.createElement("div");
+  item.className="historyItem";
+  item.textContent=(history.length-i)+"回目："+h.date+
+   " / "+h.pokemon.join("、");
+  area.appendChild(item);
+ });
+}
+
+function clearHistory(){
+ history=[];
+ try{
+  localStorage.setItem("pcr_real_history","[]");
+ }catch(e){
+  alert("履歴を保存データから消去できませんでした。");
+ }
+ showHistory();
+}
+
+window.clearHistory=clearHistory;
+
+makeTypeButtons();
+showStats();
+showHistory();
+loadRoster();
+</script>
+</body>
+</html>
